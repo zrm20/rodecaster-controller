@@ -25,6 +25,27 @@ async function main() {
   // Upstream issue: https://github.com/SnosMe/uiohook-napi/issues/23
   // This app consumes keydown/keyup only. Skipping key-typed Unicode lookup
   // avoids dispatch_sync to a Cocoa main queue that headless Node never pumps.
+  // Modifier-change notifications can be missed (or leave stale left/right
+  // state). Each key event carries the current aggregate flags; use those for
+  // shortcut matching instead of trusting the cached keyboard modifier mask.
+  hook = replaceOnce(hook,
+    'static inline void process_key_pressed(uint64_t timestamp, CGEventRef event_ref) {',
+    `static inline uint16_t keyboard_modifiers(CGEventRef event_ref) {
+    CGEventFlags flags = CGEventGetFlags(event_ref);
+    uint16_t mask = get_modifiers() & ~(MASK_CTRL | MASK_ALT | MASK_SHIFT | MASK_META);
+    if (flags & kCGEventFlagMaskControl) mask |= MASK_CTRL_L;
+    if (flags & kCGEventFlagMaskAlternate) mask |= MASK_ALT_L;
+    if (flags & kCGEventFlagMaskShift) mask |= MASK_SHIFT_L;
+    if (flags & kCGEventFlagMaskCommand) mask |= MASK_META_L;
+    return mask;
+}
+
+static inline void process_key_pressed(uint64_t timestamp, CGEventRef event_ref) {`);
+  for (const type of ['PRESSED', 'RELEASED']) {
+    hook = replaceOnce(hook,
+      `event.type = EVENT_KEY_${type};\n    event.mask = get_modifiers();`,
+      `event.type = EVENT_KEY_${type};\n    event.mask = keyboard_modifiers(event_ref);`);
+  }
   const begin = hook.indexOf('static inline void process_key_pressed(');
   const end = hook.indexOf('static inline void process_key_released(', begin);
   if (begin < 0 || end < 0) throw new Error('Cannot locate the macOS key handler.');
@@ -81,7 +102,7 @@ async function main() {
   if (build.status !== 0) throw new Error('Keyboard build failed. macOS requires Xcode Command Line Tools and Node C headers.');
   await rename(temporaryBinary, binary);
   await writeFile(join(directory, 'build/rodecaster-keyboard-fix.json'), JSON.stringify({
-    version: 1, arch: process.arch,
+    version: 2, arch: process.arch,
     sha256: createHash('sha256').update(await readFile(binary)).digest('hex'),
   }));
   console.log('macOS keyboard listener ready.');

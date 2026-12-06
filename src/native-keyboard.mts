@@ -13,7 +13,7 @@ export async function loadNativeKeyboard() {
       const actual = require('node-gyp-build').path(directory);
       const stamp = JSON.parse(await readFile(join(directory, 'build/rodecaster-keyboard-fix.json'), 'utf8'));
       const sha256 = createHash('sha256').update(await readFile(actual)).digest('hex');
-      if (actual !== expected || stamp.version !== 1 || stamp.arch !== process.arch || stamp.sha256 !== sha256) {
+      if (actual !== expected || stamp.version !== 2 || stamp.arch !== process.arch || stamp.sha256 !== sha256) {
         throw new Error('Missing or outdated build.');
       }
     } catch {
