@@ -39,7 +39,7 @@ test('the pinned header tracks shared MIDI state, clears stale mutes on disconne
   assert.ok(raw().includes('\x1b[6;r'));
   assert.ok(raw().includes('\x1b[31m●\x1b[0m Disconnected'));
   assert.match(text(), /╭─ RØDECaster Duo ─+ ● Disconnected ─╮/);
-  assert.match(text(), /│ CH 1 +CH 2 +CH 3 +CH 4 +│/);
+  assert.match(text(), /│ +CH 1 +CH 2 +CH 3 +CH 4 +│/);
   assert.match(text(), /╰─ Tracked mute ─+╯── Events ─+/);
   assert.match(text(), /── Command ─+\r\nrodecaster> /);
   device.refresh();
@@ -49,21 +49,39 @@ test('the pinned header tracks shared MIDI state, clears stale mutes on disconne
   input.write('unmute --channel 2\r\n');
   assert.equal(raw().slice(beforeCommand).split('\x1b[M').length, 2, 'remove the old divider once per submission');
   controller.handle({ action: 'mute', channel: 4 });
-  assert.match(raw(), /\x1b\[90m●\x1b\[0m \? +\x1b\[32m●\x1b\[0m Off +\x1b\[90m●\x1b\[0m \? +\x1b\[31m●\x1b\[0m On/);
+  assert.match(raw(), /\x1b\[97;100m CH 1 {3}\x1b\[0m \x1b\[30;42m CH 2 {3}\x1b\[0m \x1b\[97;100m CH 3 {3}\x1b\[0m \x1b\[97;41m CH 4 {3}\x1b\[0m/);
+  assert.match(raw(), /\x1b\[97;100m Unknown\x1b\[0m \x1b\[30;42m Unmuted\x1b\[0m \x1b\[97;100m Unknown\x1b\[0m \x1b\[97;41m Muted {2}\x1b\[0m/);
   assert.match(text(), /\d\d:\d\d:\d\d │ INFO +│ Received unmute command for channel 2/);
 
   output.columns = 80;
   output.emit('resize');
-  assert.match(text(), /│ ● Unknown +● Unmuted +● Unknown +● Muted +│/);
+  assert.match(text(), /│ +Unknown +Unmuted +Unknown +Muted +│/);
   const beforeClear = raw().length;
   input.write('\x0c');
   assert.match(stripVTControlCharacters(raw().slice(beforeClear)), /● Connected.*── Events .*── Command /s);
   midi.ports = [];
   device.refresh();
-  assert.match(raw(), /(?:\x1b\[90m●\x1b\[0m Unknown +){4}│/);
+  assert.match(raw(), /(?:\x1b\[97;100m Unknown +\x1b\[0m ){4}│/);
   const beforeQuit = raw().length;
   input.write('quit\n');
   assert.ok(raw().slice(beforeQuit).includes('\x1b[r'));
+});
+
+test('channel strips fit the narrowest pinned header', t => {
+  const { controller, device, output, raw } = session(t);
+  device.refresh();
+  controller.handle({ action: 'unmute', channel: 2 });
+  controller.handle({ action: 'mute', channel: 4 });
+  const beforeResize = raw().length;
+  output.columns = 22;
+  output.emit('resize');
+  const header = raw().slice(beforeResize);
+  assert.match(header, /\x1b\[97;100m1 {2}\x1b\[0m \x1b\[30;42m2 {2}\x1b\[0m \x1b\[97;100m3 {2}\x1b\[0m \x1b\[97;41m4 {2}\x1b\[0m/);
+  assert.match(header, /\x1b\[97;100m\? {2}\x1b\[0m \x1b\[30;42mU {2}\x1b\[0m \x1b\[97;100m\? {2}\x1b\[0m \x1b\[97;41mM {2}\x1b\[0m/);
+  const rows = header.split(/\x1b\[[23];1H\x1b\[2K/).slice(1);
+  for (const row of rows) {
+    assert.equal(stripVTControlCharacters(row.slice(0, row.indexOf('│', 1) + 1)).length, 21);
+  }
 });
 
 test('redirected terminal output stays plain text', t => {
@@ -105,7 +123,9 @@ test('a physical mute press redraws the header and preserves the partly typed co
   const beforePress = raw().length;
   midiInput.receive([0xb3, 27, 1]);
   midiInput.receive([0xb3, 27, 0]);
-  assert.match(raw().slice(beforePress), /\x1b\[3;1H[^\r\n]*\x1b\[32m●\x1b\[0m Off +│/);
+  const redraw = raw().slice(beforePress);
+  assert.match(redraw, /\x1b\[2;1H[^\r\n]*\x1b\[30;42m CH 4 {3}\x1b\[0m │/);
+  assert.match(redraw, /\x1b\[3;1H[^\r\n]*\x1b\[30;42m Unmuted\x1b\[0m │/);
   assert.match(text(), /physical mute button pressed \(tracked state: unmuted\)/);
   assert.deepEqual(midi.messages, [[0xb3, 27, 1]]);
   // The cursor should still be before 4; replace the preceding space and submit.

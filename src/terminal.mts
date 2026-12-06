@@ -33,20 +33,24 @@ function statusHeader({ connected, trackedMute }: ControllerStatus, width: numbe
   const top = `╭─ ${title}`;
   const gap = width - top.length - stripVTControlCharacters(connection).length - 4;
   const channels = Object.entries(trackedMute);
-  const cellWidth = Math.floor((width - 4) / channels.length);
-  const stateRow = channels.map(([, muted]) => {
-    const mark = dot(muted === null ? 90 : muted ? 31 : 32);
-    const state = cellWidth >= 10
-      ? (muted === null ? ' Unknown' : muted ? ' Muted' : ' Unmuted')
-      : cellWidth >= 7 ? (muted === null ? ' ?' : muted ? ' On' : ' Off') : '';
-    return mark + state.padEnd(cellWidth - 1);
+  const stripSpace = width - 4 - (channels.length - 1);
+  const stripWidth = Math.floor(stripSpace / channels.length);
+  const inset = stripWidth >= 8 ? ' ' : '';
+  const strips = channels.map(([channel, muted]) => {
+    const colors = muted === null ? '97;100' : muted ? '97;41' : '30;42';
+    const name = stripWidth >= 4 ? `CH ${channel}` : channel;
+    const state = stripWidth >= 7
+      ? (muted === null ? 'Unknown' : muted ? 'Muted' : 'Unmuted')
+      : muted === null ? '?' : muted ? 'M' : 'U';
+    const fill = (label: string) => `\x1b[${colors}m${(inset + label).padEnd(stripWidth)}\x1b[0m`;
+    return { name: fill(name), state: fill(state) };
   });
   const framedRow = (cells: string[]) =>
-    `│ ${cells.join('')}${' '.repeat(width - 4 - cellWidth * channels.length)} │`;
+    `│ ${cells.join(' ')}${' '.repeat(stripSpace % channels.length)} │`;
   const lines = [
     `${top}${'─'.repeat(gap)} ${connection} ─╮`,
-    framedRow(channels.map(([channel]) => (cellWidth >= 6 ? `CH ${channel}` : channel).padEnd(cellWidth))),
-    framedRow(stateRow),
+    framedRow(strips.map(strip => strip.name)),
+    framedRow(strips.map(strip => strip.state)),
     `╰─ Tracked mute ${'─'.repeat(width - 17)}╯`,
     divider('Events', width),
   ];
