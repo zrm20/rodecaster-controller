@@ -1,0 +1,27 @@
+{
+  "name": "rodecaster-controller",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.12.0"
+  },
+  "scripts": {
+    "postinstall": "node scripts/prepare-keyboard.mjs",
+    "start": "node src/server.mts",
+    "mute": "node src/command.mts mute",
+    "unmute": "node src/command.mts unmute",
+    "toggle": "node src/command.mts toggle",
+    "status": "node src/command.mts status",
+    "test": "node --test test/*.test.mts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@julusian/midi": "3.8.1",
+    "uiohook-napi": "1.5.5"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "typescript": "5.9.3"
+  }
+}

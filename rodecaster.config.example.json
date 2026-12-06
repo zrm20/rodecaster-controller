@@ -1,0 +1,12 @@
+{
+  "defaultChannel": 1,
+  "midiOutput": "RODECaster Duo",
+  "macros": [
+    {
+      "name": "mic-toggle",
+      "keys": "Ctrl+Alt+M",
+      "action": "toggle",
+      "channel": 1
+    }
+  ]
+}
