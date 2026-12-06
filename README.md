@@ -30,7 +30,7 @@ npm start
 
 On macOS, `npm install` builds the keyboard listener with a fix for headless Node processes. This requires Xcode Command Line Tools (`xcode-select --install`) and the C headers included with standard Node macOS installations. If Node is installed without headers, set `NODE_INCLUDE_DIR` to its `include/node` directory. Windows continues to use the packaged keyboard binary.
 
-The server loads `rodecaster.config.json`, connects to the Duo's MIDI output, and starts the configured global shortcuts. If the device is absent, it waits and checks every second. Startup and reconnection send no MIDI commands. Only one server can run for this project at a time.
+The server loads `rodecaster.config.json`, connects to the Duo's MIDI output and input, and starts the configured global shortcuts. If a port is absent, it checks again every second. Startup and reconnection send no MIDI commands. Only one server can run for this project at a time.
 
 Type commands directly at the `rodecaster>` prompt in that same terminal, pressing Enter after each command:
 
@@ -45,7 +45,7 @@ help
 
 Commands use the configured default channel unless you provide `--channel`. The prompt supports line editing and session history with the arrow keys. Event logs appear above the prompt without discarding the command you are typing. Invalid commands display an error and leave the server running. Type `exit` or `quit`, or press Ctrl+C or Ctrl+D, to stop the server and close its MIDI connection and global keyboard listener.
 
-The server terminal displays timestamped events for startup, connections, disconnections, received commands, successful sends, failures, status requests, and shutdown. For example:
+The server terminal displays tracked mute state in its pinned header and logs physical mute presses alongside commands and connection events. For example:
 
 ```text
 2026-12-06T19:23:21.007Z INFO  Server started. Default channel: 1. Press Ctrl+C to stop.
@@ -64,13 +64,13 @@ npm run status
 npm run mute -- --channel 2
 ```
 
-Action scripts send requests to the running server. The server owns the MIDI connection and per-channel mute tracking shared by macros, prompt commands, and npm scripts. Scripts do not start the server automatically. If the server is stopped, they report that it must be started with `npm start`. If the server is running but the Duo is disconnected, actions fail without queueing or advancing mute tracking. Status distinguishes commanded mute state from device-reported state and shows the global listener state and configured bindings.
+Action scripts send requests to the running server. The server owns the MIDI connection and per-channel mute tracking shared by macros, prompt commands, and npm scripts. Scripts do not start the server automatically. If the server is stopped, they report that it must be started with `npm start`. If the server is running but the Duo is disconnected, actions fail without queueing or advancing mute tracking. Status shows the last commanded mute state, tracked mute state, MIDI input availability, and the global listener state and configured bindings.
 
-Commands return exit code 0 on success and 1 on failure. A successful action means the MIDI send returned successfully; it is not confirmation of the hardware's mute state. `mute` sends CC 27 value 1 and `unmute` sends value 0. The optional `--channel` accepts 1–4; only channel 1 has been hardware-validated. Incoming physical-button events are not monitored in this stage.
+Commands return exit code 0 on success and 1 on failure. A successful action means the MIDI send returned successfully; it is not confirmation of the hardware's mute state. `mute` sends CC 27 value 1 and `unmute` sends value 0. The optional `--channel` accepts 1–4; only channel 1 has been hardware-validated.
 
 Commands communicate through a local Unix socket on macOS or a named pipe on Windows; no TCP port is opened. On macOS, the socket is in a private temporary directory and accessible only to your user. Requests are processed in arrival order. Windows behavior remains unverified.
 
-Edit `rodecaster.config.json` to select the default channel and exact MIDI output name. Configuration is loaded at startup; changes require a restart:
+Edit `rodecaster.config.json` to select the default channel and exact MIDI output name. The input defaults to the same name. Set the optional `midiInput` to the exact input name if it differs. Configuration changes take effect on restart.
 
 ```json
 {
@@ -101,7 +101,7 @@ Press the modifiers before the trigger key. A fresh trigger-key press activates 
 
 Start the server with shortcut keys released. The hook does not report whether the first observed keydown was already being held at startup, and missed trigger-key releases during sleep, permission changes, or restricted input cannot be reconstructed. Release the shortcut keys before pressing again; restart with keys released if needed. Presses while disconnected are discarded, including when the keys remain held through reconnection.
 
-Toggle uses the last commanded state for that channel. Unknown state starts with a mute request; subsequent activations alternate. Explicit mute/unmute commands update the same tracking. Restart or reconnect resets tracking. Physical Duo button presses and changes from other applications are not synchronized in this implementation; use explicit `mute` or `unmute` to establish a fresh starting point.
+Toggle uses the channel's tracked mute state. A successful command establishes that state, and each physical press flips it and redraws the terminal. The Duo sends identical button messages when muting and unmuting, so the state is inferred. After startup or reconnection, physical presses are logged while the channel stays Unknown until a command sets a starting point. A toggle from Unknown requests mute. Commands still work if the MIDI input is unavailable.
 
 ### macOS keyboard permissions
 
@@ -138,7 +138,7 @@ The primary use case is muting the microphone used for dictation without leaving
 
 Incoming MIDI supports device feedback; using Duo controls to trigger computer automation is outside this release. Listen, recording, channel-button, rotary-button, and pad-color actions are also outside scope.
 
-Mute tracking remains distinct from device-reported state and belongs to the running server. An explicit mute or unmute updates the tracking used by the next toggle on that channel. Tracking resets to unknown on server restart or device reconnection; the first toggle then requests mute. Disconnected actions must not be queued for replay.
+The running server uses commands and observed button presses to track mute. Device-reported mute state remains unknown. Disconnected actions must not be queued for replay.
 
 ## Hardware validation
 

@@ -27,12 +27,12 @@ function divider(title: string, width: number) {
   return label + '─'.repeat(width - label.length);
 }
 
-function statusHeader({ connected, commandedMute }: ControllerStatus, width: number) {
+function statusHeader({ connected, trackedMute }: ControllerStatus, width: number) {
   const connection = `${dot(connected ? 32 : 31)} ${connected ? 'Connected' : 'Disconnected'}`;
   const title = width >= 36 ? 'RØDECaster Duo ' : '';
   const top = `╭─ ${title}`;
   const gap = width - top.length - stripVTControlCharacters(connection).length - 4;
-  const channels = Object.entries(commandedMute);
+  const channels = Object.entries(trackedMute);
   const cellWidth = Math.floor((width - 4) / channels.length);
   const stateRow = channels.map(([, muted]) => {
     const mark = dot(muted === null ? 90 : muted ? 31 : 32);
@@ -47,7 +47,7 @@ function statusHeader({ connected, commandedMute }: ControllerStatus, width: num
     `${top}${'─'.repeat(gap)} ${connection} ─╮`,
     framedRow(channels.map(([channel]) => (cellWidth >= 6 ? `CH ${channel}` : channel).padEnd(cellWidth))),
     framedRow(stateRow),
-    `╰─ Commanded mute ${'─'.repeat(width - 19)}╯`,
+    `╰─ Tracked mute ${'─'.repeat(width - 17)}╯`,
     divider('Events', width),
   ];
   return lines.map((line, index) => `\x1b[${index + 1};1H\x1b[2K${line}`).join('');

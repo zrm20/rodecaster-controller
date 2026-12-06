@@ -13,6 +13,13 @@ test('configuration supports existing files without macros and resolves default 
   assert.equal(config.macros?.[0].action, 'toggle');
 });
 
+test('configuration accepts a separate exact MIDI input name', () => {
+  assert.equal(parseConfig({ ...base, midiInput: 'Duo MIDI In' }).midiInput, 'Duo MIDI In');
+  for (const midiInput of ['', '   ', false, null]) {
+    assert.throws(() => parseConfig({ ...base, midiInput }), /midiInput must be an exact MIDI input name/);
+  }
+});
+
 test('modifier aliases, order, whitespace, and case have the same shortcut identity', () => {
   assert.equal(parseShortcut(' Alt + control + m ').canonical, 'Ctrl+Alt+M');
   assert.equal(parseShortcut('Option+Cmd+M').canonical, parseShortcut('Meta+Alt+M').canonical);

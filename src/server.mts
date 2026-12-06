@@ -23,7 +23,9 @@ async function main() {
 
   let device: RodeCasterControl;
   try {
-    device = new RodeCaster(new midi.Output(), config.midiOutput, log);
+    device = new RodeCaster(
+      new midi.Output(), new midi.Input(), config.midiOutput, config.midiInput ?? config.midiOutput, log,
+    );
     controller = new Controller(device, config.defaultChannel, log);
   } catch (error) {
     await server.close();

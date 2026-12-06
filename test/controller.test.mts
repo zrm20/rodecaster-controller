@@ -124,3 +124,62 @@ test('a device that cannot be opened is retried without sending or flooding the 
   assert.deepEqual(output.messages, [[0xb1, 27, 0]]);
   device.close();
 });
+
+test('physical mute presses flip only tracked state once per press and send no MIDI', () => {
+  const { device, input, output, controller, logs } = fixture();
+  device.refresh();
+  input.receive([0xb1, 27, 1]);
+  input.receive([0xb1, 27, 0]);
+  assert.equal(controller.status().trackedMute[2], null, 'a press cannot establish a starting state');
+  assert.deepEqual(output.messages, []);
+
+  controller.handle({ action: 'mute', channel: 2 });
+  for (const message of [[0xb1, 27, 0], [0xb1, 24, 1], [0xb1, 27, 2], [0x91, 27, 1], [0xb4, 27, 1]]) {
+    input.receive(message);
+  }
+  assert.equal(controller.status().trackedMute[2], true);
+  input.receive([0xb1, 27, 1]);
+  input.receive([0xb1, 27, 1]);
+  input.receive([0xb1, 27, 0]);
+  const status = controller.status();
+  assert.deepEqual(status.trackedMute, { 1: null, 2: false, 3: null, 4: null });
+  assert.equal(status.commandedMute[2], true);
+  assert.equal(status.reportedMute, 'unknown');
+  assert.equal(logs.filter(line => line.includes('physical mute button pressed')).length, 2);
+  assert.deepEqual(output.messages, [[0xb1, 27, 1]]);
+
+  input.receive([0xb1, 27, 1]);
+  input.receive([0xb1, 27, 0]);
+  assert.equal(controller.status().trackedMute[2], true);
+  controller.handle({ action: 'toggle', channel: 2 });
+  assert.deepEqual(output.messages, [[0xb1, 27, 1], [0xb1, 27, 0]]);
+  device.close();
+  assert.equal(input.listenerCount('message'), 0);
+});
+
+test('loss of MIDI input clears tracking while output commands remain available', () => {
+  const { device, input, output, controller, logs } = fixture();
+  controller.handle({ action: 'mute' });
+  input.receive([0xb0, 27, 1]);
+  input.ports = [];
+  device.refresh();
+  device.refresh();
+  input.receive([0xb0, 27, 1]);
+  assert.equal(controller.status().midiInputConnected, false);
+  assert.equal(controller.status().trackedMute[1], null);
+  assert.equal(logs.filter(line => line.includes('Waiting for MIDI input')).length, 1);
+
+  input.ports = ['RODECaster Duo'];
+  input.failOpen = true;
+  controller.handle({ action: 'toggle' });
+  controller.handle({ action: 'toggle' });
+  assert.deepEqual(output.messages.map(message => message[2]), [1, 1, 0]);
+  input.failOpen = false;
+  device.refresh();
+  assert.equal(controller.status().midiInputConnected, true);
+  assert.equal(controller.status().trackedMute[1], null);
+  controller.handle({ action: 'mute' });
+  input.receive([0xb0, 27, 1]);
+  assert.equal(controller.status().trackedMute[1], false, 'reconnection rearms the physical button');
+  device.close();
+});

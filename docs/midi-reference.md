@@ -74,7 +74,7 @@ If the channel is already muted, the first activation should leave it muted; the
 
 When usable MIDI feedback reports a physical mute-button change, update toggle tracking so the next shortcut activation reverses the reported device state. Also use feedback from changes made by other applications when available. Verify whether the messages report actual state or only button events before treating them as state feedback.
 
-If no usable feedback is available, use the commanded-state fallback; do not claim that external changes have been synchronized. Terminal status output must distinguish commanded state from confirmed device state.
+The Duo's observed press/release messages support relative tracking. A successful command establishes the starting state. Each physical press then flips the tracked state for that channel and release rearms the button. A press with an unknown starting state is logged and leaves the channel unknown. Terminal status distinguishes the last commanded state and the inferred tracked state from device-reported state.
 
 ### Disconnected device
 

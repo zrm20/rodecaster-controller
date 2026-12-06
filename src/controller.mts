@@ -28,14 +28,10 @@ export class Controller {
   }
 
   status(): ControllerStatus {
-    const { connected, midiOutput, commandedMute, reportedMute } = this.device.status();
     return {
       action: 'status',
-      connected,
-      midiOutput,
       defaultChannel: this.defaultChannel,
-      commandedMute,
-      reportedMute,
+      ...this.device.status(),
     };
   }
 

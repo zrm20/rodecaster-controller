@@ -36,10 +36,14 @@ export function formatResult(result: CommandResult): string {
     'Server: running',
     `Device: ${result.connected ? 'connected' : 'disconnected'}`,
     `MIDI output: ${result.midiOutput}`,
+    `MIDI input: ${result.midiInput} (${result.midiInputConnected ? 'listening' : 'unavailable'})`,
     `Default channel: ${result.defaultChannel}`,
   ];
   for (const [channel, muted] of Object.entries(result.commandedMute)) {
     lines.push(`Channel ${channel} commanded mute: ${muted === null ? 'unknown' : muted ? 'on' : 'off'}`);
+  }
+  for (const [channel, muted] of Object.entries(result.trackedMute)) {
+    lines.push(`Channel ${channel} tracked mute: ${muted === null ? 'unknown' : muted ? 'on' : 'off'}`);
   }
   lines.push('Device-reported mute state: unknown');
   if (result.shortcuts) {

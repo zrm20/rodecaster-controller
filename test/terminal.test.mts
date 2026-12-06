@@ -1,11 +1,18 @@
 import assert from 'node:assert/strict';
 import { PassThrough } from 'node:stream';
-import { test } from 'node:test';
+import { after, before, test } from 'node:test';
 import { stripVTControlCharacters } from 'node:util';
 import { Controller } from '../src/controller.mts';
 import { RodeCaster } from '../src/rodecaster.mts';
 import { createTerminal } from '../src/terminal.mts';
-import { FakeOutput } from './helpers.mts';
+import { FakeInput, FakeOutput } from './helpers.mts';
+
+const originalTerm = process.env.TERM;
+before(() => { process.env.TERM = 'xterm'; });
+after(() => {
+  if (originalTerm === undefined) delete process.env.TERM;
+  else process.env.TERM = originalTerm;
+});
 
 function session(t: { after(fn: () => void): void }, isTTY = true) {
   const input = Object.assign(new PassThrough(), { isTTY });
@@ -14,7 +21,8 @@ function session(t: { after(fn: () => void): void }, isTTY = true) {
   output.on('data', chunk => { transcript += chunk.toString(); });
   const terminal = createTerminal(input, output);
   const midi = new FakeOutput();
-  const device = new RodeCaster(midi, 'RODECaster Duo', terminal.log);
+  const midiInput = new FakeInput();
+  const device = new RodeCaster(midi, midiInput, 'RODECaster Duo', 'RODECaster Duo', terminal.log);
   const controller = new Controller(device, 1, terminal.log);
   let stops = 0;
   terminal.start(request => controller.handle(request), () => {
@@ -22,23 +30,17 @@ function session(t: { after(fn: () => void): void }, isTTY = true) {
     terminal.close();
   }, () => controller.status());
   t.after(() => { terminal.close(); device.close(); input.destroy(); output.destroy(); });
-  return { input, output, terminal, controller, device, midi, raw: () => transcript,
+  return { input, output, terminal, controller, device, midi, midiInput, raw: () => transcript,
     text: () => stripVTControlCharacters(transcript), stops: () => stops };
 }
 
 test('the pinned header tracks shared MIDI state, clears stale mutes on disconnect, and restores margins on exit', t => {
-  const originalTerm = process.env.TERM;
-  process.env.TERM = 'xterm';
-  t.after(() => {
-    if (originalTerm === undefined) delete process.env.TERM;
-    else process.env.TERM = originalTerm;
-  });
   const { controller, device, input, midi, output, raw, text } = session(t);
   assert.ok(raw().includes('\x1b[6;r'));
   assert.ok(raw().includes('\x1b[31m●\x1b[0m Disconnected'));
   assert.match(text(), /╭─ RØDECaster Duo ─+ ● Disconnected ─╮/);
   assert.match(text(), /│ CH 1 +CH 2 +CH 3 +CH 4 +│/);
-  assert.match(text(), /╰─ Commanded mute ─+╯── Events ─+/);
+  assert.match(text(), /╰─ Tracked mute ─+╯── Events ─+/);
   assert.match(text(), /── Command ─+\r\nrodecaster> /);
   device.refresh();
   assert.ok(raw().includes('\x1b[32m●\x1b[0m Connected'));
@@ -94,16 +96,21 @@ test('blank lines and invalid commands do not stop the server or send MIDI', t =
   assert.deepEqual(midi.messages, [[0xb0, 27, 0]]);
 });
 
-test('an asynchronous event preserves a partly typed command and its editing cursor', t => {
-  const { input, terminal, midi, text } = session(t);
+test('a physical mute press redraws the header and preserves the partly typed command and cursor', t => {
+  const { input, controller, midi, midiInput, raw, text } = session(t);
+  controller.handle({ action: 'mute', channel: 4 });
   // This command wraps at the output's 40-column width, exercising multiline redraw.
-  input.write('mute                      --channel 4');
+  input.write('toggle                    --channel 4');
   input.write('\x1b[D');
-  terminal.log('INFO', 'External connection event.');
+  const beforePress = raw().length;
+  midiInput.receive([0xb3, 27, 1]);
+  midiInput.receive([0xb3, 27, 0]);
+  assert.match(raw().slice(beforePress), /\x1b\[3;1H[^\r\n]*\x1b\[32m●\x1b\[0m Off +│/);
+  assert.match(text(), /physical mute button pressed \(tracked state: unmuted\)/);
+  assert.deepEqual(midi.messages, [[0xb3, 27, 1]]);
   // The cursor should still be before 4; replace the preceding space and submit.
   input.write('\x7f \n');
-  assert.deepEqual(midi.messages, [[0xb3, 27, 1]]);
-  assert.match(text(), /External connection event/);
+  assert.deepEqual(midi.messages, [[0xb3, 27, 1], [0xb3, 27, 1]]);
 });
 
 test('exit and quit stop the server without running subsequent buffered commands', t => {

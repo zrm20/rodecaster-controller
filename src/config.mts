@@ -7,7 +7,7 @@ export const projectDirectory = fileURLToPath(new URL('../', import.meta.url));
 export type Channel = 1 | 2 | 3 | 4;
 export type MuteAction = 'mute' | 'unmute' | 'toggle';
 export type Macro = { name: string; keys: string; action: MuteAction; channel: number };
-export type Config = { defaultChannel: number; midiOutput: string; macros?: Macro[] };
+export type Config = { defaultChannel: number; midiOutput: string; midiInput?: string; macros?: Macro[] };
 export type Log = (level: 'INFO' | 'WARN' | 'ERROR', message: string) => void;
 
 export function errorMessage(error: unknown): string {
@@ -24,6 +24,9 @@ export function parseConfig(value: unknown): Config {
   if (!validChannel(config.defaultChannel)) throw new Error('defaultChannel must be an integer from 1 to 4.');
   if (typeof config.midiOutput !== 'string' || !config.midiOutput.trim()) {
     throw new Error('midiOutput must be an exact MIDI output name.');
+  }
+  if (config.midiInput !== undefined && (typeof config.midiInput !== 'string' || !config.midiInput.trim())) {
+    throw new Error('midiInput must be an exact MIDI input name.');
   }
   const configuredMacros = config.macros === undefined ? [] : config.macros;
   if (!Array.isArray(configuredMacros)) throw new Error('macros must be an array.');
@@ -50,7 +53,7 @@ export function parseConfig(value: unknown): Config {
     shortcuts.add(shortcut);
     return { name, keys: macro.keys.trim(), action: macro.action, channel };
   });
-  return { defaultChannel: config.defaultChannel, midiOutput: config.midiOutput, macros };
+  return { defaultChannel: config.defaultChannel, midiOutput: config.midiOutput, midiInput: config.midiInput, macros };
 }
 
 export async function loadConfig(): Promise<Config> {
