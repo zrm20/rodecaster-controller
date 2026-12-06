@@ -20,9 +20,9 @@ async function temporaryEndpoint(t: { after(fn: () => Promise<void>): void }) {
 
 test('separate clients share the server connection, state, and event log', async t => {
   const path = await temporaryEndpoint(t);
-  const { output, controller, logs, log } = fixture();
+  const { device, output, controller, logs, log } = fixture();
   const server = await serve(path, request => controller.handle(request), log);
-  t.after(async () => { await server.close(); controller.close(); });
+  t.after(async () => { await server.close(); device.close(); });
   assert.equal((await sendRequest(path, { action: 'mute' })).ok, true);
   assert.equal((await sendRequest(path, { action: 'unmute' })).ok, true);
   assert.deepEqual(output.messages, [[0xb0, 27, 1], [0xb0, 27, 0]]);
@@ -40,19 +40,19 @@ test('separate clients share the server connection, state, and event log', async
 
 test('a second server cannot replace the running server', async t => {
   const path = await temporaryEndpoint(t);
-  const { controller, log } = fixture();
+  const { device, controller, log } = fixture();
   const server = await serve(path, request => controller.handle(request), log);
-  t.after(async () => { await server.close(); controller.close(); });
+  t.after(async () => { await server.close(); device.close(); });
   await assert.rejects(serve(path, request => controller.handle(request), log), /already running/);
   assert.equal((await sendRequest(path, { action: 'mute' })).ok, true);
 });
 
 test('offline and malformed requests return errors without terminating the server', async t => {
   const path = await temporaryEndpoint(t);
-  const { output, controller, log, logs } = fixture();
+  const { device, output, controller, log, logs } = fixture();
   output.ports = [];
   const server = await serve(path, request => controller.handle(request), log);
-  t.after(async () => { await server.close(); controller.close(); });
+  t.after(async () => { await server.close(); device.close(); });
   const response = await sendRequest(path, { action: 'mute' });
   assert.equal(response.ok, false);
   assert.ok(!response.ok && response.error.includes('disconnected'));
@@ -76,7 +76,7 @@ test('commands without a running server explain how to start it', async t => {
 
 test('status can include a substantial macro configuration and native diagnostics', async t => {
   const path = await temporaryEndpoint(t);
-  const { controller, log } = fixture();
+  const { device, controller, log } = fixture();
   const server = await serve(path, request => {
     const result = controller.handle(request);
     if (result.action === 'status') result.shortcuts = {
@@ -87,7 +87,7 @@ test('status can include a substantial macro configuration and native diagnostic
     };
     return result;
   }, log);
-  t.after(async () => { await server.close(); controller.close(); });
+  t.after(async () => { await server.close(); device.close(); });
   const response = await sendRequest(path, { action: 'status' });
   assert.ok(response.ok && response.result.action === 'status');
   assert.equal(response.result.shortcuts?.bindings.length, 50);
@@ -108,8 +108,8 @@ test('a server can restart after a crash leaves a stale Unix socket', {
   child.kill('SIGKILL');
   await exited;
   assert.ok((await stat(path)).isSocket());
-  const { controller, log } = fixture();
+  const { device, controller, log } = fixture();
   const server = await serve(path, request => controller.handle(request), log);
-  t.after(async () => { await server.close(); controller.close(); });
+  t.after(async () => { await server.close(); device.close(); });
   assert.equal((await sendRequest(path, { action: 'status' })).ok, true);
 });

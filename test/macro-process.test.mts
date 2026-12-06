@@ -14,7 +14,7 @@ test('native permission failure cannot exit the server or disable manual command
 });
 
 test('isolated listener forwards only configured macro actions and shuts down cleanly', async t => {
-  const { controller, output, log } = fixture();
+  const { device, controller, output, log } = fixture();
   let complete!: () => void;
   const activations = new Promise<void>(resolve => { complete = resolve; });
   const listener = new MacroProcess([
@@ -24,7 +24,7 @@ test('isolated listener forwards only configured macro actions and shuts down cl
     log(level, message);
     if (message === 'Fixture activations complete.') complete();
   }, new URL('./fixtures/fake-keyboard-worker.mts', import.meta.url));
-  t.after(async () => { await listener.close(); controller.close(); });
+  t.after(async () => { await listener.close(); device.close(); });
   await listener.start();
   await activations;
   assert.equal(listener.status().state, 'active');
@@ -46,7 +46,7 @@ test('shutdown during worker startup does not leave a listener running', async (
 });
 
 test('a listener crash after startup is reported while manual commands remain usable', async t => {
-  const { controller, output, log } = fixture();
+  const { device, controller, output, log } = fixture();
   let failed!: () => void;
   const failure = new Promise<void>(resolve => { failed = resolve; });
   const listener = new MacroProcess([
@@ -55,7 +55,7 @@ test('a listener crash after startup is reported while manual commands remain us
     log(level, message);
     if (message.startsWith('Global shortcuts unavailable')) failed();
   }, new URL('./fixtures/fake-keyboard-worker.mts', import.meta.url));
-  t.after(async () => { await listener.close(); controller.close(); });
+  t.after(async () => { await listener.close(); device.close(); });
   await listener.start();
   await failure;
   assert.equal(listener.status().state, 'unavailable');

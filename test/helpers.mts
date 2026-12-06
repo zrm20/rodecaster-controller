@@ -1,5 +1,6 @@
 import type { Log } from '../src/config.mts';
-import { Controller, type MidiOutput } from '../src/controller.mts';
+import { Controller } from '../src/controller.mts';
+import { RodeCaster, type MidiOutput } from '../src/rodecaster.mts';
 
 export class FakeOutput implements MidiOutput {
   ports = ['RODECaster Duo'];
@@ -25,6 +26,7 @@ export function fixture() {
   const output = new FakeOutput();
   const logs: string[] = [];
   const log: Log = (level, message) => logs.push(`${level} ${message}`);
-  const controller = new Controller(output, { defaultChannel: 1, midiOutput: 'RODECaster Duo' }, log);
-  return { output, controller, logs, log };
+  const device = new RodeCaster(output, 'RODECaster Duo', log);
+  const controller = new Controller(device, 1, log);
+  return { output, device, controller, logs, log };
 }

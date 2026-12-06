@@ -4,6 +4,7 @@ import { parseShortcut } from './shortcut.mts';
 
 export const projectDirectory = fileURLToPath(new URL('../', import.meta.url));
 
+export type Channel = 1 | 2 | 3 | 4;
 export type MuteAction = 'mute' | 'unmute' | 'toggle';
 export type Macro = { name: string; keys: string; action: MuteAction; channel: number };
 export type Config = { defaultChannel: number; midiOutput: string; macros?: Macro[] };
@@ -13,7 +14,7 @@ export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-export function validChannel(value: unknown): value is number {
+export function validChannel(value: unknown): value is Channel {
   return Number.isInteger(value) && Number(value) >= 1 && Number(value) <= 4;
 }
 

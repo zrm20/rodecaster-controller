@@ -3,6 +3,7 @@ import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
 import { stripVTControlCharacters } from 'node:util';
 import { Controller } from '../src/controller.mts';
+import { RodeCaster } from '../src/rodecaster.mts';
 import { createTerminal } from '../src/terminal.mts';
 import { FakeOutput } from './helpers.mts';
 
@@ -13,14 +14,15 @@ function session(t: { after(fn: () => void): void }, isTTY = true) {
   output.on('data', chunk => { transcript += chunk.toString(); });
   const terminal = createTerminal(input, output);
   const midi = new FakeOutput();
-  const controller = new Controller(midi, { defaultChannel: 1, midiOutput: 'RODECaster Duo' }, terminal.log);
+  const device = new RodeCaster(midi, 'RODECaster Duo', terminal.log);
+  const controller = new Controller(device, 1, terminal.log);
   let stops = 0;
   terminal.start(request => controller.handle(request), () => {
     stops++;
     terminal.close();
   }, () => controller.status());
-  t.after(() => { terminal.close(); controller.close(); input.destroy(); output.destroy(); });
-  return { input, output, terminal, controller, midi, raw: () => transcript,
+  t.after(() => { terminal.close(); device.close(); input.destroy(); output.destroy(); });
+  return { input, output, terminal, controller, device, midi, raw: () => transcript,
     text: () => stripVTControlCharacters(transcript), stops: () => stops };
 }
 
@@ -31,14 +33,14 @@ test('the pinned header tracks shared MIDI state, clears stale mutes on disconne
     if (originalTerm === undefined) delete process.env.TERM;
     else process.env.TERM = originalTerm;
   });
-  const { controller, input, midi, output, raw, text } = session(t);
+  const { controller, device, input, midi, output, raw, text } = session(t);
   assert.ok(raw().includes('\x1b[6;r'));
   assert.ok(raw().includes('\x1b[31m●\x1b[0m Disconnected'));
   assert.match(text(), /╭─ RØDECaster Duo ─+ ● Disconnected ─╮/);
   assert.match(text(), /│ CH 1 +CH 2 +CH 3 +CH 4 +│/);
   assert.match(text(), /╰─ Commanded mute ─+╯── Events ─+/);
   assert.match(text(), /── Command ─+\r\nrodecaster> /);
-  controller.refresh();
+  device.refresh();
   assert.ok(raw().includes('\x1b[32m●\x1b[0m Connected'));
 
   const beforeCommand = raw().length;
@@ -55,7 +57,7 @@ test('the pinned header tracks shared MIDI state, clears stale mutes on disconne
   input.write('\x0c');
   assert.match(stripVTControlCharacters(raw().slice(beforeClear)), /● Connected.*── Events .*── Command /s);
   midi.ports = [];
-  controller.refresh();
+  device.refresh();
   assert.match(raw(), /(?:\x1b\[90m●\x1b\[0m Unknown +){4}│/);
   const beforeQuit = raw().length;
   input.write('quit\n');
@@ -63,8 +65,8 @@ test('the pinned header tracks shared MIDI state, clears stale mutes on disconne
 });
 
 test('redirected terminal output stays plain text', t => {
-  const { controller, input, raw } = session(t, false);
-  controller.refresh();
+  const { device, input, raw } = session(t, false);
+  device.refresh();
   input.write('status\n');
   assert.match(raw(), /Device: connected/);
   assert.doesNotMatch(raw(), /\x1b|●/);

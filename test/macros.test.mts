@@ -30,7 +30,7 @@ function setup(t: { after(fn: () => void): void }, bindings = [binding]) {
   const hook = new FakeHook();
   const listener = new GlobalMacros(bindings, request => fixtureData.controller.handle(request), fixtureData.log,
     async () => ({ uIOhook: hook, UiohookKey: keys }));
-  t.after(() => { listener.close(); fixtureData.controller.close(); });
+  t.after(() => { listener.close(); fixtureData.device.close(); });
   return { ...fixtureData, hook, listener };
 }
 
@@ -93,12 +93,12 @@ test('manual commands and multiple macros share per-channel toggle tracking', as
 });
 
 test('disconnected macro activations are dropped and holding through reconnect does not replay them', async t => {
-  const { listener, hook, output, controller, logs } = setup(t);
+  const { listener, hook, output, device, logs } = setup(t);
   output.ports = [];
   await listener.start();
   hook.down();
   output.ports = ['RODECaster Duo'];
-  controller.refresh();
+  device.refresh();
   hook.down();
   assert.deepEqual(output.messages, []);
   hook.up(); hook.down();

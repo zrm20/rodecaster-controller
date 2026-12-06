@@ -41,11 +41,11 @@ test('native macOS handler delivers repeated shortcuts and clears stale modifier
     // Replay the real native handler's events through shortcut matching and MIDI
     // encoding. Only the three original presses and two exact matrix matches fire.
     const hook = Object.assign(new EventEmitter(), { start() {}, stop() {} });
-    const { controller, output, log } = fixture();
+    const { device, controller, output, log } = fixture();
     const macros = new GlobalMacros([
       { name: 'mic-toggle', keys: 'Ctrl+Alt+M', action: 'toggle', channel: 1 },
     ], request => controller.handle(request), log, async () => ({ uIOhook: hook, UiohookKey: { M: 50 } }));
-    t.after(() => { macros.close(); controller.close(); });
+    t.after(() => { macros.close(); device.close(); });
     await macros.start();
     for (const line of stdout.split('\n').filter(line => line.startsWith('{'))) {
       const event = JSON.parse(line) as KeyEvent & { type: 'keydown' | 'keyup' };

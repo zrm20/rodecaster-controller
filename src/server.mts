@@ -4,6 +4,7 @@ import { Controller } from './controller.mts';
 import { serve, socketPath } from './ipc.mts';
 import { createTerminal } from './terminal.mts';
 import { MacroProcess } from './macro-process.mts';
+import { RodeCaster, type RodeCasterControl } from './rodecaster.mts';
 
 const terminal = createTerminal();
 const log = terminal.log;
@@ -20,13 +21,15 @@ async function main() {
   };
   const server = await serve(socketPath(), execute, log);
 
+  let device: RodeCasterControl;
   try {
-    controller = new Controller(new midi.Output(), config, log);
+    device = new RodeCaster(new midi.Output(), config.midiOutput, log);
+    controller = new Controller(device, config.defaultChannel, log);
   } catch (error) {
     await server.close();
     throw error;
   }
-  const timer = setInterval(() => controller!.refresh(), 1000);
+  const timer = setInterval(() => device.refresh(), 1000);
   macros = new MacroProcess(config.macros ?? [], execute, log);
   let stopping = false;
   const stop = async () => {
@@ -40,7 +43,7 @@ async function main() {
       try {
         await server.close();
       } finally {
-        controller!.close();
+        device.close();
       }
       log('INFO', 'Server stopped.');
     } catch (error) {
@@ -55,7 +58,7 @@ async function main() {
   process.on('SIGTERM', stop);
   terminal.start(execute, () => { void stop(); }, () => controller!.status());
   log('INFO', `Server started. Default channel: ${config.defaultChannel}. Press Ctrl+C to stop.`);
-  controller.refresh();
+  device.refresh();
   await macros.start();
 }
 
