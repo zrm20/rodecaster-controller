@@ -26,8 +26,6 @@ async function main() {
     await server.close();
     throw error;
   }
-  log('INFO', `Server started. Default channel: ${config.defaultChannel}. Press Ctrl+C to stop.`);
-  controller.refresh();
   const timer = setInterval(() => controller!.refresh(), 1000);
   macros = new MacroProcess(config.macros ?? [], execute, log);
   let stopping = false;
@@ -55,7 +53,9 @@ async function main() {
   };
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
-  terminal.start(execute, () => { void stop(); });
+  terminal.start(execute, () => { void stop(); }, () => controller!.status());
+  log('INFO', `Server started. Default channel: ${config.defaultChannel}. Press Ctrl+C to stop.`);
+  controller.refresh();
   await macros.start();
 }
 

@@ -6,19 +6,69 @@ import { Controller } from '../src/controller.mts';
 import { createTerminal } from '../src/terminal.mts';
 import { FakeOutput } from './helpers.mts';
 
-function session(t: { after(fn: () => void): void }) {
-  const input = Object.assign(new PassThrough(), { isTTY: true });
-  const output = Object.assign(new PassThrough(), { isTTY: true, columns: 40 });
+function session(t: { after(fn: () => void): void }, isTTY = true) {
+  const input = Object.assign(new PassThrough(), { isTTY });
+  const output = Object.assign(new PassThrough(), { isTTY, columns: 40, rows: 12 });
   let transcript = '';
   output.on('data', chunk => { transcript += chunk.toString(); });
   const terminal = createTerminal(input, output);
   const midi = new FakeOutput();
   const controller = new Controller(midi, { defaultChannel: 1, midiOutput: 'RODECaster Duo' }, terminal.log);
   let stops = 0;
-  terminal.start(request => controller.handle(request), () => { stops++; terminal.close(); });
+  terminal.start(request => controller.handle(request), () => {
+    stops++;
+    terminal.close();
+  }, () => controller.status());
   t.after(() => { terminal.close(); controller.close(); input.destroy(); output.destroy(); });
-  return { input, terminal, midi, text: () => stripVTControlCharacters(transcript), stops: () => stops };
+  return { input, output, terminal, controller, midi, raw: () => transcript,
+    text: () => stripVTControlCharacters(transcript), stops: () => stops };
 }
+
+test('the pinned header tracks shared MIDI state, clears stale mutes on disconnect, and restores margins on exit', t => {
+  const originalTerm = process.env.TERM;
+  process.env.TERM = 'xterm';
+  t.after(() => {
+    if (originalTerm === undefined) delete process.env.TERM;
+    else process.env.TERM = originalTerm;
+  });
+  const { controller, input, midi, output, raw, text } = session(t);
+  assert.ok(raw().includes('\x1b[6;r'));
+  assert.ok(raw().includes('\x1b[31m●\x1b[0m Disconnected'));
+  assert.match(text(), /╭─ RØDECaster Duo ─+ ● Disconnected ─╮/);
+  assert.match(text(), /│ CH 1 +CH 2 +CH 3 +CH 4 +│/);
+  assert.match(text(), /╰─ Commanded mute ─+╯── Events ─+/);
+  assert.match(text(), /── Command ─+\r\nrodecaster> /);
+  controller.refresh();
+  assert.ok(raw().includes('\x1b[32m●\x1b[0m Connected'));
+
+  const beforeCommand = raw().length;
+  input.write('unmute --channel 2\r\n');
+  assert.equal(raw().slice(beforeCommand).split('\x1b[M').length, 2, 'remove the old divider once per submission');
+  controller.handle({ action: 'mute', channel: 4 });
+  assert.match(raw(), /\x1b\[90m●\x1b\[0m \? +\x1b\[32m●\x1b\[0m Off +\x1b\[90m●\x1b\[0m \? +\x1b\[31m●\x1b\[0m On/);
+  assert.match(text(), /\d\d:\d\d:\d\d │ INFO +│ Received unmute command for channel 2/);
+
+  output.columns = 80;
+  output.emit('resize');
+  assert.match(text(), /│ ● Unknown +● Unmuted +● Unknown +● Muted +│/);
+  const beforeClear = raw().length;
+  input.write('\x0c');
+  assert.match(stripVTControlCharacters(raw().slice(beforeClear)), /● Connected.*── Events .*── Command /s);
+  midi.ports = [];
+  controller.refresh();
+  assert.match(raw(), /(?:\x1b\[90m●\x1b\[0m Unknown +){4}│/);
+  const beforeQuit = raw().length;
+  input.write('quit\n');
+  assert.ok(raw().slice(beforeQuit).includes('\x1b[r'));
+});
+
+test('redirected terminal output stays plain text', t => {
+  const { controller, input, raw } = session(t, false);
+  controller.refresh();
+  input.write('status\n');
+  assert.match(raw(), /Device: connected/);
+  assert.doesNotMatch(raw(), /\x1b|●/);
+});
 
 test('server terminal accepts mute, unmute, status, channel overrides, and help', t => {
   const { input, midi, text } = session(t);
@@ -37,7 +87,7 @@ test('blank lines and invalid commands do not stop the server or send MIDI', t =
   input.write('\n  \nmute --channel 9\nunknown\nstatus --channel 1\n');
   assert.deepEqual(midi.messages, []);
   assert.equal(stops(), 0);
-  assert.match(text(), /ERROR Command failed: --channel/);
+  assert.match(text(), /ERROR (?:│ )?Command failed: --channel/);
   input.write('unmute\n');
   assert.deepEqual(midi.messages, [[0xb0, 27, 0]]);
 });

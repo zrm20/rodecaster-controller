@@ -11,7 +11,7 @@ export type MidiOutput = {
   destroy?(): void;
 };
 
-export type CommandResult = {
+export type ControllerStatus = {
   action: 'status';
   connected: boolean;
   midiOutput: string;
@@ -19,7 +19,9 @@ export type CommandResult = {
   commandedMute: Record<number, boolean | null>;
   reportedMute: 'unknown';
   shortcuts?: ShortcutStatus;
-} | {
+};
+
+export type CommandResult = ControllerStatus | {
   action: 'mute' | 'unmute' | 'toggle';
   message: string;
   channel: number;
@@ -86,6 +88,17 @@ export class Controller {
     }
   }
 
+  status(): ControllerStatus {
+    return {
+      action: 'status',
+      connected: this.connected,
+      midiOutput: this.config.midiOutput,
+      defaultChannel: this.config.defaultChannel,
+      commandedMute: { ...this.commanded },
+      reportedMute: 'unknown',
+    };
+  }
+
   handle(request: unknown): CommandResult {
     if (!request || typeof request !== 'object' || Array.isArray(request)) {
       throw new Error('Expected a command object.');
@@ -97,14 +110,7 @@ export class Controller {
     if (action === 'status') {
       this.refresh();
       this.log('INFO', 'Status requested.');
-      return {
-        action,
-        connected: this.connected,
-        midiOutput: this.config.midiOutput,
-        defaultChannel: this.config.defaultChannel,
-        commandedMute: { ...this.commanded },
-        reportedMute: 'unknown',
-      };
+      return this.status();
     }
     const channel = requestedChannel === undefined ? this.config.defaultChannel : requestedChannel;
     if (!validChannel(channel)) throw new Error('Channel must be an integer from 1 to 4.');
